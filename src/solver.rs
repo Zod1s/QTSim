@@ -57,12 +57,12 @@ where
     results: SolverOutput<V>,
 }
 
-impl<D: na::Dim, F> Rk4<State<D>, F>
+impl<D: na::Dim, F> Rk4<types::State<D>, F>
 where
-    F: System<State<D>>,
+    F: System<types::State<D>>,
     na::DefaultAllocator: na::allocator::Allocator<D, D>,
 {
-    pub fn new(f: F, t0: f64, x0: State<D>, t_end: f64, step_size: f64) -> Self {
+    pub fn new(f: F, t0: f64, x0: types::State<D>, t_end: f64, step_size: f64) -> Self {
         let num_steps = (((t_end - t0) / step_size).ceil()).to_usize().unwrap();
 
         Self {
@@ -111,7 +111,7 @@ where
         }
     }
 
-    pub fn step(&mut self, t: f64, x: &State<D>) -> (f64, State<D>) {
+    pub fn step(&mut self, t: f64, x: &types::State<D>) -> (f64, types::State<D>) {
         let shape = x.shape_generic();
         let mut k1 = na::OMatrix::zeros_generic(shape.0, shape.1);
         let mut k2 = na::OMatrix::zeros_generic(shape.0, shape.1);
@@ -148,12 +148,12 @@ where
     }
 
     /// Getter for the dependent variables' output.
-    pub fn state_out(&self) -> &Vec<State<D>> {
+    pub fn state_out(&self) -> &Vec<types::State<D>> {
         self.results.get().1
     }
 
     /// Getter for the results type, a pair of independent and dependent variables
-    pub fn results(&self) -> &SolverOutput<State<D>> {
+    pub fn results(&self) -> &SolverOutput<types::State<D>> {
         &self.results
     }
 
@@ -226,12 +226,12 @@ where
     results: StochasticSolverOutput<V>,
 }
 
-impl<'a, D: na::Dim, F> StochasticSolver<'a, State<D>, F>
+impl<'a, D: na::Dim, F> StochasticSolver<'a, types::State<D>, F>
 where
-    F: StochasticSystem<State<D>>,
+    F: StochasticSystem<types::State<D>>,
     na::DefaultAllocator: na::allocator::Allocator<D, D>,
 {
-    pub fn new(f: &'a mut F, t0: f64, x0: State<D>, t_end: f64, step_size: f64) -> Self {
+    pub fn new(f: &'a mut F, t0: f64, x0: types::State<D>, t_end: f64, step_size: f64) -> Self {
         let num_steps = (((t_end - t0) / step_size).ceil()).to_usize().unwrap();
 
         Self {
@@ -269,7 +269,7 @@ where
         }
     }
 
-    pub fn step(&mut self, t: f64, x: &State<D>) -> (f64, State<D>) {
+    pub fn step(&mut self, t: f64, x: &types::State<D>) -> (f64, types::State<D>) {
         // TODO modify to handle multiple outputs
         let mut dw = Vec::new();
         self.f.generate_noises(self.step_size, &mut dw);
@@ -295,7 +295,7 @@ where
     }
 
     /// Getter for the dependent variables' output.
-    pub fn state_out(&self) -> &Vec<State<D>> {
+    pub fn state_out(&self) -> &Vec<types::State<D>> {
         self.results.get().1
     }
 
@@ -305,7 +305,7 @@ where
     }
 
     /// Getter for the results type, a pair of independent and dependent variables
-    pub fn results(&self) -> &StochasticSolverOutput<State<D>> {
+    pub fn results(&self) -> &StochasticSolverOutput<types::State<D>> {
         &self.results
     }
 

@@ -3,7 +3,7 @@ use polars::prelude::*;
 use std::fs::File;
 use std::process::Command;
 
-pub fn plot(path: &str, name: &str, show: bool) -> SolverResult<()> {
+pub fn plot(path: &str, name: &str, show: bool) -> types::SolverResult<()> {
     let markerfreq = 15000;
 
     let df = CsvReadOptions::default()

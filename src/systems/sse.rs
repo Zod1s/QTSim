@@ -12,8 +12,8 @@ where
     <na::DefaultAllocator as na::allocator::Allocator<D, D>>::Buffer<na::Complex<f64>>:
         std::marker::Copy,
 {
-    h: Operator<D>,
-    l: Operator<D>,
+    h: types::Operator<D>,
+    l: types::Operator<D>,
     rng: StdRng,
     wiener: wiener::Wiener,
     eta: f64,
@@ -26,7 +26,7 @@ where
     <na::DefaultAllocator as na::allocator::Allocator<D, D>>::Buffer<na::Complex<f64>>:
         std::marker::Copy,
 {
-    pub fn new(h: Operator<D>, l: Operator<D>, eta: f64, seed: Option<u64>) -> Self {
+    pub fn new(h: types::Operator<D>, l: types::Operator<D>, eta: f64, seed: Option<u64>) -> Self {
         Self {
             h,
             l,
@@ -37,7 +37,7 @@ where
     }
 }
 
-impl<D> StochasticSystem<State<D>> for SSE<D>
+impl<D> StochasticSystem<types::State<D>> for SSE<D>
 where
     D: na::Dim + na::DimName + Sized + std::marker::Copy,
     D: na::DimSub<na::Const<1>>,
@@ -45,15 +45,22 @@ where
     <na::DefaultAllocator as na::allocator::Allocator<D, D>>::Buffer<na::Complex<f64>>:
         std::marker::Copy,
 {
-    fn system(&mut self, _: f64, dt: f64, rho: &State<D>, drho: &mut State<D>, dw: &Vec<f64>) {
-        *drho = rouchonstep(dt, &rho, &self.h, &self.l, dw[0], self.eta);
+    fn system(
+        &mut self,
+        _: f64,
+        dt: f64,
+        rho: &types::State<D>,
+        drho: &mut types::State<D>,
+        dw: &Vec<f64>,
+    ) {
+        *drho = quantum::rouchonstep(dt, &rho, &self.h, &self.l, dw[0], self.eta);
     }
 
     fn generate_noises(&mut self, dt: f64, dw: &mut Vec<f64>) {
         *dw = self.wiener.sample_vector(dt, 1, &mut self.rng);
     }
 
-    fn measurement(&self, rho: &State<D>, dt: f64, dw: f64) -> f64 {
-        output(dt, rho, &self.l, dw, self.eta)
+    fn measurement(&self, rho: &types::State<D>, dt: f64, dw: f64) -> f64 {
+        quantum::output(dt, rho, &self.l, dw, self.eta)
     }
 }

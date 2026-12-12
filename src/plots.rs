@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, LineWriter, Write};
 use std::path::Path;
 use std::process::Command;
 
-pub fn plot_bloch_sphere(plot: &mut plotpy::Plot) -> SolverResult<()> {
+pub fn plot_bloch_sphere(plot: &mut plotpy::Plot) -> types::SolverResult<()> {
     let mut sphere = plotpy::Surface::new();
     let spherecolor = "#00000020";
     let curvecolor = "#000000";
