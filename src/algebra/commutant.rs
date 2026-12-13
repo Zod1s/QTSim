@@ -9,8 +9,8 @@ pub fn commutant<D>(mats: &[&types::Operator<D>]) -> Vec<types::Operator<D>>
 where
     D: na::Dim,
     D: na::DimName,
-    na::DefaultAllocator: nalgebra::allocator::Allocator<D, D>,
     na::DefaultAllocator: na::allocator::Allocator<D>,
+    na::DefaultAllocator: nalgebra::allocator::Allocator<D, D>,
 {
     let len = mats.len();
     assert!(len > 0);
@@ -29,7 +29,7 @@ where
         types::Operator::<na::Dyn>::zeros(d2, d2).add_to(&mat, &mut rows);
     }
 
-    algebra::nullspace(&vcatmatrix, f64::EPSILON * (d2 as f64))
+    algebra::nullspace(&vcatmatrix)
         .iter()
         .map(|col| types::Operator::<D>::from_fn(|i, j| col[(i + j * baseshape)]))
         .collect()
