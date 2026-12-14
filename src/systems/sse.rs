@@ -5,28 +5,21 @@ use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 #[derive(Debug)]
-pub struct SSE<D>
-where
-    D: na::Dim + na::DimName + Sized + std::marker::Copy,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-    <na::DefaultAllocator as na::allocator::Allocator<D, D>>::Buffer<na::Complex<f64>>:
-        std::marker::Copy,
-{
-    h: types::Operator<D>,
-    l: types::Operator<D>,
+pub struct SSE {
+    h: types::Operator<na::Dyn>,
+    l: types::Operator<na::Dyn>,
     rng: StdRng,
     wiener: wiener::Wiener,
     eta: f64,
 }
 
-impl<D> SSE<D>
-where
-    D: na::Dim + na::DimName + Sized + std::marker::Copy,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-    <na::DefaultAllocator as na::allocator::Allocator<D, D>>::Buffer<na::Complex<f64>>:
-        std::marker::Copy,
-{
-    pub fn new(h: types::Operator<D>, l: types::Operator<D>, eta: f64, seed: Option<u64>) -> Self {
+impl SSE {
+    pub fn new(
+        h: types::Operator<na::Dyn>,
+        l: types::Operator<na::Dyn>,
+        eta: f64,
+        seed: Option<u64>,
+    ) -> Self {
         Self {
             h,
             l,
@@ -37,20 +30,13 @@ where
     }
 }
 
-impl<D> StochasticSystem<types::State<D>> for SSE<D>
-where
-    D: na::Dim + na::DimName + Sized + std::marker::Copy,
-    D: na::DimSub<na::Const<1>>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-    <na::DefaultAllocator as na::allocator::Allocator<D, D>>::Buffer<na::Complex<f64>>:
-        std::marker::Copy,
-{
+impl StochasticSystem<types::State<na::Dyn>> for SSE {
     fn system(
         &mut self,
         _: f64,
         dt: f64,
-        rho: &types::State<D>,
-        drho: &mut types::State<D>,
+        rho: &types::State<na::Dyn>,
+        drho: &mut types::State<na::Dyn>,
         dw: &Vec<f64>,
     ) {
         *drho = quantum::rouchonstep(dt, &rho, &self.h, &self.l, dw[0], self.eta);
@@ -60,7 +46,7 @@ where
         *dw = self.wiener.sample_vector(dt, 1, &mut self.rng);
     }
 
-    fn measurement(&self, rho: &types::State<D>, dt: f64, dw: f64) -> f64 {
+    fn measurement(&self, rho: &types::State<na::Dyn>, dt: f64, dw: f64) -> f64 {
         quantum::output(dt, rho, &self.l, dw, self.eta)
     }
 }

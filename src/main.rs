@@ -9,7 +9,6 @@ mod systems;
 mod utils;
 mod wiener;
 
-use crate::algebra::commutant;
 use crate::utils::*;
 use rand::prelude::*;
 use rand::rngs::StdRng;
@@ -140,16 +139,18 @@ fn main() {
 */
 
 fn main() {
-    // let matrix = na::matrix![2., 1.; 0., 1.].cast();
-    let matrix = consts::PAULI_X;
+    let base = [
+        na::dvector![-1., 1., 0.].cast(),
+        na::dvector![-1., 0., 1.].cast(),
+    ];
 
-    println!("{matrix}");
+    let orthbase = algebra::orthonormal_base(&base);
 
-    let comm = commutant::commutant(&[&matrix]);
+    for vector in base {
+        println!("{vector}")
+    }
 
-    println!("Commutant");
-    for (i, mat) in comm.iter().enumerate() {
-        println!("Matrix {i}: {mat:.2}");
-        println!("Commutator {i}: {:.2}", matrix * mat - mat * matrix);
+    for vector in orthbase {
+        println!("{vector}")
     }
 }

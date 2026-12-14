@@ -4,40 +4,29 @@ use nalgebra as na;
 use rand::prelude::*;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
+use typenum::Max;
 
-pub fn random_complex_vector<D>(seed: Option<u64>) -> na::OVector<na::Complex<f64>, D>
-where
-    D: na::Dim + na::DimName,
-    na::DefaultAllocator: na::allocator::Allocator<D>,
-{
-    let mut rng = if let Some(seed) = seed {
+fn unpack_seed(seed: Option<u64>) -> StdRng {
+    if let Some(seed) = seed {
         StdRng::seed_from_u64(seed)
     } else {
         StdRng::from_rng(&mut rand::rng())
-    };
+    }
+}
 
-    na::OVector::from_fn(|_, _| {
+pub fn random_complex_vector(len: usize, seed: Option<u64>) -> types::Vector<na::Dyn> {
+    let mut rng = unpack_seed(seed);
+    types::Vector::<na::Dyn>::from_fn(len, |_, _| {
         na::Complex::new(rng.random_range(-1.0..1.0), rng.random_range(-1.0..1.0))
     })
 }
 
-pub fn random_unit_complex_vector<D>(seed: Option<u64>) -> na::OVector<na::Complex<f64>, D>
-where
-    D: na::Dim + na::DimName,
-    na::DefaultAllocator: na::allocator::Allocator<D>,
-{
-    random_complex_vector::<D>(seed).normalize()
+pub fn random_unit_complex_vector(len: usize, seed: Option<u64>) -> types::Vector<na::Dyn> {
+    random_complex_vector(len, seed).normalize()
 }
 
-pub fn random_pure_state<D>(seed: Option<u64>) -> types::State<D>
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1> + std::marker::Copy,
-    na::DefaultAllocator: na::allocator::Allocator<D>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-    na::DefaultAllocator: na::allocator::Allocator<na::U1, D>,
-    na::DefaultAllocator: na::allocator::Allocator<<D as na::DimSub<na::U1>>::Output>,
-{
-    let x = random_unit_complex_vector::<D>(seed);
+pub fn random_pure_state(len: usize, seed: Option<u64>) -> types::State<na::Dyn> {
+    let x = random_unit_complex_vector(len, seed);
     let x = &x * x.adjoint();
 
     let mut decomp = x.symmetric_eigen();
@@ -48,11 +37,8 @@ where
 }
 
 pub fn random_vector_3(seed: Option<u64>) -> na::SVector<f64, 3> {
-    let mut rng = if let Some(seed) = seed {
-        StdRng::seed_from_u64(seed)
-    } else {
-        StdRng::from_rng(&mut rand::rng())
-    };
+    let mut rng = unpack_seed(seed);
+
     na::Vector3::new(
         rng.random_range(-1.0..1.0),
         rng.random_range(-1.0..1.0),
@@ -81,4 +67,21 @@ pub fn random_pure_qubitstate(seed: Option<u64>) -> types::QubitState {
 pub fn random_qubit_state(seed: Option<u64>) -> types::QubitState {
     bloch::from_bloch(&random_blochvector(seed))
         .expect("Cannot have norm larger than 1 by construction, this should never fail")
+}
+
+pub fn sample_space(
+    basis: &[types::Operator<na::Dyn>],
+    seed: Option<u64>,
+) -> types::Operator<na::Dyn> {
+    assert!(basis.len() > 0);
+    let mut rng = unpack_seed(seed);
+    let coeffs = (0..basis.len())
+        .map(|_| rng.random_range(0.0..1.0))
+        .collect::<Vec<f64>>();
+
+    let coeffsnorm = coeffs.iter().map(|c| c.powi(2)).sum::<f64>().sqrt();
+
+    let coeffs = coeffs.iter().map(|c| c / coeffsnorm).collect::<Vec<f64>>();
+
+    basis.iter().zip(coeffs).map(|(b, c)| b.scale(c)).sum()
 }

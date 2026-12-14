@@ -5,13 +5,7 @@ use typenum;
 use crate::algebra;
 use crate::utils::*;
 
-pub fn commutant<D>(mats: &[&types::Operator<D>]) -> Vec<types::Operator<D>>
-where
-    D: na::Dim,
-    D: na::DimName,
-    na::DefaultAllocator: na::allocator::Allocator<D>,
-    na::DefaultAllocator: nalgebra::allocator::Allocator<D, D>,
-{
+pub fn commutant(mats: &[types::Operator<na::Dyn>]) -> Vec<types::Operator<na::Dyn>> {
     let len = mats.len();
     assert!(len > 0);
     let baseshape = mats[0].nrows();
@@ -31,20 +25,20 @@ where
 
     algebra::nullspace(&vcatmatrix)
         .iter()
-        .map(|col| types::Operator::<D>::from_fn(|i, j| col[(i + j * baseshape)]))
+        .map(|col| {
+            types::Operator::<na::Dyn>::from_fn(baseshape, baseshape, |i, j| {
+                col[(i + j * baseshape)]
+            })
+        })
         .collect()
 }
 
-pub fn is_commutative<D>(mats: &[&types::Operator<D>]) -> bool
-where
-    D: na::Dim,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-{
+pub fn is_commutative(mats: &[types::Operator<na::Dyn>]) -> bool {
     let mut flag = true;
 
     for mat1 in mats {
         for mat2 in mats {
-            if commutator(*mat1, *mat2).iter().any(|x| x.abs() > 1e-12) {
+            if commutator(mat1, mat2).iter().any(|x| x.abs() > 1e-12) {
                 flag = false;
             }
         }

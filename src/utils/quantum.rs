@@ -3,61 +3,44 @@ use crate::types;
 use crate::utils;
 use nalgebra as na;
 
-pub fn hamiltonian_term<D>(h: &types::Operator<D>, rho: &types::State<D>) -> types::Operator<D>
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-{
+pub fn hamiltonian_term(
+    h: &types::Operator<na::Dyn>,
+    rho: &types::State<na::Dyn>,
+) -> types::Operator<na::Dyn> {
     -utils::commutator(h, rho) * na::Complex::I
 }
 
-pub fn measurement_term<D>(l: &types::Operator<D>, rho: &types::State<D>) -> types::Operator<D>
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-{
+pub fn measurement_term(
+    l: &types::Operator<na::Dyn>,
+    rho: &types::State<na::Dyn>,
+) -> types::Operator<na::Dyn> {
     l * rho * l.adjoint() - utils::anticommutator(&(l.adjoint() * l), rho).scale(0.5)
 }
 
-pub fn noise_term<D>(l: &types::Operator<D>, rho: &types::State<D>) -> types::Operator<D>
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-{
+pub fn noise_term(
+    l: &types::Operator<na::Dyn>,
+    rho: &types::State<na::Dyn>,
+) -> types::Operator<na::Dyn> {
     l * rho + rho * l.adjoint() - rho * ((l + l.adjoint()) * rho).trace()
 }
 
-pub fn corrected_hamiltonian<D>(
-    h: &types::Operator<D>,
-    l: &types::Operator<D>,
-    f: &types::Operator<D>,
-) -> types::Operator<D>
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-{
+pub fn corrected_hamiltonian(
+    h: &types::Operator<na::Dyn>,
+    l: &types::Operator<na::Dyn>,
+    f: &types::Operator<na::Dyn>,
+) -> types::Operator<na::Dyn> {
     h + (f * l + l.adjoint() * f).scale(0.5)
 }
 
-pub fn lindbladian<D>(
-    h: &types::Operator<D>,
-    l: &types::Operator<D>,
-    x: &types::Operator<D>,
-) -> types::Operator<D>
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-{
+pub fn lindbladian(
+    h: &types::Operator<na::Dyn>,
+    l: &types::Operator<na::Dyn>,
+    x: &types::Operator<na::Dyn>,
+) -> types::Operator<na::Dyn> {
     hamiltonian_term(h, x) + measurement_term(l, x)
 }
 
-pub fn fidelity<D>(rho: &types::State<D>, sigma: &types::State<D>) -> f64
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1> + std::marker::Copy,
-    na::DefaultAllocator: na::allocator::Allocator<D>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-    na::DefaultAllocator: na::allocator::Allocator<<D as na::DimSub<na::U1>>::Output>,
-{
+pub fn fidelity(rho: &types::State<na::Dyn>, sigma: &types::State<na::Dyn>) -> f64 {
     let rhosqrt = utils::sqrthm(rho);
     utils::sqrthm(&(&rhosqrt * sigma * &rhosqrt))
         .trace()
@@ -65,13 +48,7 @@ where
         .powi(2)
 }
 
-pub fn fidelity_to_projector<D>(rho: &types::State<D>, sigma: &types::State<D>) -> f64
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1> + std::marker::Copy,
-    na::DefaultAllocator: na::allocator::Allocator<D>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-    na::DefaultAllocator: na::allocator::Allocator<<D as na::DimSub<na::U1>>::Output>,
-{
+pub fn fidelity_to_projector(rho: &types::State<na::Dyn>, sigma: &types::State<na::Dyn>) -> f64 {
     let temp = sigma * rho * sigma;
     temp.symmetric_eigenvalues()
         .map(|e| if e > consts::TOL { f64::sqrt(e) } else { 0. })
@@ -79,19 +56,16 @@ where
         .powi(2)
 }
 
-pub fn rouchonstep<D>(
+pub fn rouchonstep(
     dt: f64,
-    rho: &types::State<D>,
-    h: &types::Operator<D>,
-    l: &types::Operator<D>,
+    rho: &types::State<na::Dyn>,
+    h: &types::Operator<na::Dyn>,
+    l: &types::Operator<na::Dyn>,
     dw: f64,
     eta: f64,
-) -> types::State<D>
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1> + std::marker::Copy,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-{
-    let id = types::Operator::<D>::identity();
+) -> types::State<na::Dyn> {
+    let shape = h.nrows();
+    let id = types::Operator::<na::Dyn>::identity(shape, shape);
     let fst = (h * na::Complex::I + l.adjoint() * l.scale(0.5)).scale(dt);
     let snd = l.scale(eta.sqrt() * (((l + l.adjoint()) * rho).trace().re * dt * eta.sqrt() + dw));
     let thd = (l * l).scale(dw.powi(2) - dt).scale(0.5 * eta);
@@ -102,41 +76,33 @@ where
     num.scale(1. / num.trace().re) - rho
 }
 
-pub fn output<D>(dt: f64, rho: &types::State<D>, l: &types::Operator<D>, dw: f64, eta: f64) -> f64
-where
-    D: na::Dim + na::DimName,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-{
+pub fn output(
+    dt: f64,
+    rho: &types::State<na::Dyn>,
+    l: &types::Operator<na::Dyn>,
+    dw: f64,
+    eta: f64,
+) -> f64 {
     eta.sqrt() * ((l + l.adjoint()) * rho).trace().re * dt + dw
 }
 
-pub fn veclindblad<D>(
-    h: &types::Operator<D>,
-    l: &types::Operator<D>,
-) -> types::Operator<na::DimProd<D, D>>
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1> + std::marker::Copy + na::DimMul<D>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-    na::DefaultAllocator:
-        na::allocator::Allocator<<D as na::DimMul<D>>::Output, <D as na::DimMul<D>>::Output>,
-{
-    let id = types::Operator::<D>::identity();
+pub fn veclindblad(
+    h: &types::Operator<na::Dyn>,
+    l: &types::Operator<na::Dyn>,
+) -> types::Operator<na::Dyn> {
+    let shape = h.nrows();
+    let id = types::Operator::<na::Dyn>::identity(shape, shape);
     -(id.kronecker(h) - h.conjugate().kronecker(&id)) * na::Complex::I + l.conjugate().kronecker(&l)
         - (id.kronecker(&(l.adjoint() * l)) + (l.adjoint() * l).transpose().kronecker(&id))
             .scale(0.5)
 }
 
-pub fn veclindbladheis<D>(
-    h: &types::Operator<D>,
-    l: &types::Operator<D>,
-) -> types::Operator<na::DimProd<D, D>>
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1> + std::marker::Copy + na::DimMul<D>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-    na::DefaultAllocator:
-        na::allocator::Allocator<<D as na::DimMul<D>>::Output, <D as na::DimMul<D>>::Output>,
-{
-    let id = types::Operator::<D>::identity();
+pub fn veclindbladheis(
+    h: &types::Operator<na::Dyn>,
+    l: &types::Operator<na::Dyn>,
+) -> types::Operator<na::Dyn> {
+    let shape = h.nrows();
+    let id = types::Operator::<na::Dyn>::identity(shape, shape);
     (id.kronecker(h) - h.conjugate().kronecker(&id)) * na::Complex::I
         + l.transpose().kronecker(&l.adjoint())
         - (id.kronecker(&(l.adjoint() * l)) + (l.adjoint() * l).transpose().kronecker(&id))
@@ -144,13 +110,10 @@ where
 }
 
 #[inline(always)]
-pub fn compute_fidelity<D>(states: &[types::State<D>], projector: &types::State<D>) -> Vec<f64>
-where
-    D: na::Dim + na::DimName + na::DimSub<na::U1> + std::marker::Copy,
-    na::DefaultAllocator: na::allocator::Allocator<D>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-    na::DefaultAllocator: na::allocator::Allocator<<D as na::DimSub<na::U1>>::Output>,
-{
+pub fn compute_fidelity(
+    states: &[types::State<na::Dyn>],
+    projector: &types::State<na::Dyn>,
+) -> Vec<f64> {
     states
         .iter()
         .map(|rho| fidelity_to_projector(rho, &projector))
@@ -158,12 +121,10 @@ where
 }
 
 #[inline(always)]
-pub fn compute_prob<D>(states: &[types::State<D>], projector: &types::State<D>) -> Vec<f64>
-where
-    D: na::Dim,
-    na::DefaultAllocator: na::allocator::Allocator<D>,
-    na::DefaultAllocator: na::allocator::Allocator<D, D>,
-{
+pub fn compute_prob(
+    states: &[types::State<na::Dyn>],
+    projector: &types::State<na::Dyn>,
+) -> Vec<f64> {
     states
         .iter()
         .map(|rho| (rho * projector).trace().re)
@@ -174,15 +135,7 @@ where
 pub fn partialtrace<const D1: usize, const D2: usize>(
     state: &types::State<na::Const<D1>>,
     projectors: &[na::SMatrix<na::Complex<f64>, D1, D2>],
-) -> types::State<na::Const<D2>>
-where
-    na::Const<D1>: na::Dim,
-    na::Const<D2>: na::Dim,
-    na::DefaultAllocator: na::allocator::Allocator<na::Const<D1>>,
-    na::DefaultAllocator: na::allocator::Allocator<na::Const<D2>>,
-    na::DefaultAllocator: na::allocator::Allocator<na::Const<D1>, na::Const<D1>>,
-    na::DefaultAllocator: na::allocator::Allocator<na::Const<D2>, na::Const<D2>>,
-{
+) -> types::State<na::Const<D2>> {
     projectors
         .iter()
         .map(|proj| proj.adjoint() * state * proj)
