@@ -17,6 +17,8 @@ pub(crate) const FRAC_1_SQRT_3: f64 = 0.577350269189625764509148780501957456_f64
 pub(crate) const PAULI_X: types::QubitOperator = na::Matrix2::new(ZERO, ONE, ONE, ZERO);
 pub(crate) const PAULI_Y: types::QubitOperator = na::Matrix2::new(ZERO, MI, I, ZERO);
 pub(crate) const PAULI_Z: types::QubitOperator = na::Matrix2::new(ONE, ZERO, ZERO, MONE);
+pub(crate) const PAULI_P: types::QubitOperator = na::Matrix2::new(ZERO, ONE, ZERO, ZERO);
+pub(crate) const PAULI_M: types::QubitOperator = na::Matrix2::new(ZERO, ZERO, ONE, ZERO);
 
 pub(crate) const GELLMANN1: types::Operator<na::Const<3>> =
     na::Matrix3::new(ZERO, SQRT2, ZERO, SQRT2, ZERO, ZERO, ZERO, ZERO, ZERO);

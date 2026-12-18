@@ -9,148 +9,167 @@ mod systems;
 mod utils;
 mod wiener;
 
+// TODO Consider using na::linalg for the decompositions, should be much faster
+use crate::algebra::{commutant, wedderburn};
 use crate::utils::*;
-use rand::prelude::*;
-use rand::rngs::StdRng;
-use rand::SeedableRng;
+use num_cpus;
+use rand_distr::num_traits::ToPrimitive;
 use rayon::prelude::*;
-use std::process::Command;
-use std::thread;
+use std::str::FromStr;
 
-// const NUMJOBS: usize = 1;
-// const NUMSIMS: usize = 7;
-// const NUMTHREADS: usize = NUMJOBS * NUMSIMS;
-
-/*
+const NUMTHREADS: usize = 8;
 
 fn main() {
-    // let mut rng = StdRng::seed_from_u64(0);
-    // let hs = Operator::<na::Const<2>>::from_fn(|i, j| {
-    //     na::Complex::new(rand::random_range(-1.0..1.0), rand::random_range(-1.0..1.0))
-    // });
-    // let hs = hs.adjoint() + hs;
-    //
-    // let hr = Operator::<na::Const<2>>::from_fn(|i, j| {
-    //     na::Complex::new(rand::random_range(-1.0..1.0), rand::random_range(-1.0..1.0))
-    // });
-    //
-    // let hr = hr.adjoint() + hr;
-    //
-    // let hr = hs;
-    //
-    // let ls = Operator::<na::Const<2>>::from_fn(|i, j| {
-    //     na::Complex::new(rand::random_range(-1.0..1.0), rand::random_range(-1.0..1.0))
-    // });
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(NUMTHREADS.min(num_cpus::get()).max(1))
+        .build_global()
+        .expect("Could not create threadpool");
 
-    // let lr = Operator::<na::Const<2>>::from_fn(|i, j| {
-    //     na::Complex::new(rand::random_range(-1.0..1.0), rand::random_range(-1.0..1.0))
-    // });
+    let n = 3;
+    let p = 1;
+    let j = vec![1., 1., 1.];
+    let d = vec![0.3, 0.3, 0.3];
+    let h = vec![0.2, 0.2, 0.2, 0.2];
+    let gamma = 1.0_f64;
+    let epsilon = 0.25;
+    let g = [1. + epsilon, 1., 1. - epsilon];
 
-    // let mut eigs = (ls + ls.adjoint()).symmetric_eigenvalues();
-    // let mineig = (eigs[0] - eigs[1]).abs() + 0.1;
+    let sigma_xs = (0..n)
+        .map(|i| ith_operator(&consts::PAULI_X, i, n))
+        .collect::<Vec<types::Operator<na::Dyn>>>();
+    let sigma_ys = (0..n)
+        .map(|i| ith_operator(&consts::PAULI_Y, i, n))
+        .collect::<Vec<types::Operator<na::Dyn>>>();
+    let sigma_zs = (0..n)
+        .map(|i| ith_operator(&consts::PAULI_Z, i, n))
+        .collect::<Vec<types::Operator<na::Dyn>>>();
 
-    // let lr = ls; // + Operator::<na::Const<2>>::identity().scale(mineig);
+    let ham = (0..n - 1)
+        .map(|i| {
+            (&sigma_xs[i] * &sigma_xs[i + 1] + &sigma_ys[i] * &sigma_ys[i + 1]).scale(j[i])
+                + (&sigma_zs[i] * &sigma_zs[i + 1]).scale(d[i])
+        })
+        .sum::<types::Operator<na::Dyn>>()
+        + (0..n)
+            .map(|i| sigma_zs[i].scale(h[i]))
+            .sum::<types::Operator<na::Dyn>>();
+    let l = (0..n)
+        .map(|i| sigma_zs[i].scale(g[i]))
+        .sum::<types::Operator<na::Dyn>>()
+        .scale(gamma.sqrt());
 
-    // println!("ls: {:?}", (ls + ls.adjoint()).symmetric_eigenvalues());
-    // println!("lr: {:?}", (lr + lr.adjoint()).symmetric_eigenvalues());
+    let mut buffer = Vec::new();
+    let ufile = std::fs::read_to_string("u.csv").unwrap();
 
-    let h = crate::utils::PAULI_X + crate::utils::PAULI_Z;
+    for line in ufile.lines() {
+        for datum in line.split_terminator(",") {
+            buffer.push(na::Complex::<f64>::from_str(datum.trim()).unwrap());
+        }
+    }
 
-    let gamma = 1.;
-    let l = crate::utils::PAULI_Z.scale(gamma);
-
-    // println!("ls: {:?}", ls.eigenvalues());
-    // println!("lr: {:?}", lr.eigenvalues());
-    // println!("ls: {:?}", (ls + ls.adjoint()).symmetric_eigenvalues());
-    // println!("lr: {:?}", (lr + lr.adjoint()).symmetric_eigenvalues());
-
-    let h = na::stack![h, 0; 0, -h];
-    let l = na::stack![l, 0; 0, l];
-
-    let mut system = SSE::new(h, l, 1., Some(0));
-
-    let p = 0.2;
-    let x0 = na::stack![crate::utils::Operator::<na::Const<2>>::identity().scale(p / 2.), 0; 0, crate::utils::Operator::<na::Const<2>>::identity().scale((1. - p) / 2.)];
-
-    let final_time = 20.;
-    let dt = 0.0001;
-    let num_tries = 20;
-    let decimation = 20;
-
-    let mut plot = plotpy::Plot::new();
-    plot.extra("plt.rcParams.update({\"text.usetex\": True, \"font.family\": \"Helvetica\"})\n")
-        .extra("plt.rcParams['figure.constrained_layout.use'] = True\n")
-        .set_figure_size_inches(7., 4.)
-        .set_save_tight(true);
-    let bar = ProgressBar::new(num_tries).with_style(
-        ProgressStyle::default_bar()
-            .template("Simulating: [{eta_precise}] {bar:40.cyan/blue} {pos:>7}/{len:}")
-            .unwrap(),
+    let u = types::Operator::<na::Dyn>::from_row_slice(
+        2_usize.pow(n as u32),
+        2_usize.pow(n as u32),
+        &buffer,
     );
 
-    for i in 0..num_tries {
-        let mut solver = StochasticSolver::new(&mut system, 0.0, x0, final_time, dt);
-        solver.integrate();
+    let algebrabase = vec![ham.clone(), l.clone(), l.adjoint()];
+    let algebrabase2 = vec![ham.clone(), &l + l.adjoint()];
 
-        let (t_out, rho_out, _) = solver.results().get();
+    let algebrabasechange = algebrabase2
+        .iter()
+        .map(|a| u.adjoint() * a * &u)
+        .collect::<Vec<types::Operator<na::Dyn>>>();
 
-        let t_out_dec: Vec<f64> = (0..t_out.len() / decimation)
-            .map(|i| t_out[i * decimation])
-            .collect();
-        let rho_out_dec = (0..rho_out.len() / decimation)
-            .map(|i| rho_out[i * decimation])
-            .collect::<Vec<State<na::Const<4>>>>();
-
-        plot.set_subplot(2, 1, 1);
-        let norms_dec = rho_out_dec
-            .iter()
-            .map(|rho| rho.fixed_view::<2, 2>(0, 0).trace().re)
-            .collect::<Vec<f64>>();
-
-        let mut line = plotpy::Curve::new();
-        line.draw(&t_out_dec, &norms_dec);
-        plot.add(&line);
-
-        plot.set_subplot(2, 1, 2);
-        let norms_dec = rho_out_dec
-            .iter()
-            .map(|rho| rho.fixed_view::<2, 2>(2, 2).trace().re)
-            .collect::<Vec<f64>>();
-
-        let mut line = plotpy::Curve::new();
-        line.draw(&t_out_dec, &norms_dec);
-        plot.add(&line);
-
-        bar.inc(1);
-        println!(
-            "{i}: {}",
-            rho_out[rho_out.len() - 1]
-                .fixed_view::<2, 2>(0, 0)
-                .trace()
-                .re
-        );
-        println!("{i}: {}", rho_out[rho_out.len() - 1].trace().re)
-    }
-    bar.finish();
-
-    plot.set_labels("$t$", r"$F(\rho_t)$").legend();
-    plot.show("Images/temp.png");
-}
-*/
-
-fn main() {
-    let base = [
-        na::dvector![-1., 1., 0.].cast(),
-        na::dvector![-1., 0., 1.].cast(),
+    let projectors = vec![
+        types::Operator::<na::Dyn>::from_diagonal(
+            &na::dvector![1., 1., 1., 0., 0., 0., 0., 0.].cast(),
+        ),
+        types::Operator::<na::Dyn>::from_diagonal(
+            &na::dvector![0., 0., 0., 1., 1., 1., 0., 0.].cast(),
+        ),
+        types::Operator::<na::Dyn>::from_diagonal(
+            &na::dvector![0., 0., 0., 0., 0., 0., 1., 0.].cast(),
+        ),
+        types::Operator::<na::Dyn>::from_diagonal(
+            &na::dvector![0., 0., 0., 0., 0., 0., 0., 1.].cast(),
+        ),
     ];
 
-    let orthbase = algebra::orthonormal_base(&base);
+    let x0 = random::random_pure_state(8, Some(0));
+    let final_time: f64 = 10.;
+    let dt = 0.0001;
+    let t_out = (0..((final_time / dt).ceil()).to_usize().unwrap() + 1)
+        .map(|n| (n as f64) * dt)
+        .collect::<Vec<f64>>();
+    let num_tries = 20;
 
-    for vector in base {
-        println!("{vector}")
-    }
+    let vc = (0..num_tries)
+        .into_par_iter()
+        .fold_with(vec![0.; t_out.len()], |mut v: Vec<f64>, _| {
+            let mut system = systems::sse::SSE::new(
+                algebra::change_basis(&ham, &u),
+                algebra::change_basis(&l, &u),
+                1.,
+                None,
+            );
 
-    for vector in orthbase {
-        println!("{vector}")
-    }
+            let mut temp_vc = vec![0.; t_out.len()];
+
+            let mut solver =
+                solver::StochasticSolver::new(&mut system, 0.0, x0.clone(), final_time, dt);
+            solver.integrate();
+
+            let rho_out = solver.state_out();
+
+            let observations = projectors
+                .iter()
+                .map(|p| {
+                    rho_out
+                        .iter()
+                        .map(|rho| (p * rho).trace().re)
+                        .collect::<Vec<f64>>()
+                })
+                .collect::<Vec<Vec<f64>>>();
+
+            for i in 0..observations.len() {
+                for j in 0..observations.len() {
+                    if i != j {
+                        temp_vc = sum_arrays(
+                            &temp_vc,
+                            &observations[i]
+                                .iter()
+                                .zip(&observations[j])
+                                .map(|(oi, oj)| (oi * oj).sqrt())
+                                .collect::<Vec<f64>>(),
+                        );
+                    }
+                }
+            }
+
+            sum_arrays(&v, &temp_vc)
+        })
+        .reduce(
+            || vec![0.; t_out.len()],
+            |mut v: Vec<f64>, b: Vec<f64>| sum_arrays(&v, &b),
+        );
+
+    let vc = vc.iter().map(|v| v / num_tries as f64).collect();
+
+    let mut plot = plotpy::Plot::new();
+    plot.extra("plt.rcParams.update({\"text.usetex\": True, \"font.family\": \"Helvetica\", \"font.size\": 14})\n")
+        .extra("plt.rcParams['figure.constrained_layout.use'] = True\n")
+        .set_figure_size_inches(7., 4.);
+
+    let mut curve = plotpy::Curve::new();
+    curve.draw(&t_out, &vc);
+    plot.add(&curve);
+
+    let rate = 2.0_f64.powi(2) / 8.;
+    let mut expcurve = plotpy::Curve::new();
+    let exp = t_out.iter().map(|t| (-rate * t).exp() * vc[0]).collect();
+    expcurve.draw(&t_out, &exp);
+    plot.add(&expcurve);
+
+    plot.show("./Images/temp.png");
 }

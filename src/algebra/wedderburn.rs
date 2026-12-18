@@ -1,5 +1,4 @@
 use nalgebra::ComplexField;
-use polars::lazy::dsl::last;
 
 use crate::algebra;
 use crate::random;
@@ -261,13 +260,14 @@ pub fn decompose_simple_algebras(
     let mut q_prime = types::Operator::<na::Dyn>::zeros(n, n);
     let mut last_dimension = 0;
 
+    // There is an error in this loop, sometimes qs[i] is not m \times m
     for i in 0..k {
         let m = if dimension_list[i][1] == 0 {
             dimension_list[i][0]
         } else {
             dimension_list[i][0] * dimension_list[i][1]
         };
-        types::Operator::<na::Dyn>::zeros(n, n).add_to(
+        types::Operator::<na::Dyn>::zeros(m, m).add_to(
             &qs[i],
             &mut q_prime.view_mut((last_dimension, last_dimension), (m, m)),
         );
@@ -281,11 +281,15 @@ pub fn decomposition(
     algebra: &[types::Operator<na::Dyn>],
 ) -> (types::Operator<na::Dyn>, Vec<Vec<usize>>) {
     let zen = algebra::center(algebra, 1e-12);
+    println!("Center computed");
 
     let (q, dimension_list) = simple_decomposition(&zen);
+    println!("Simple decomposition computed");
     let simple_algebras = divide_simple_algebras(algebra, &q, dimension_list);
+    println!("Simple algebras computed");
 
     let (q_prime, dims) = decompose_simple_algebras(&simple_algebras, true);
+    println!("Simple algebras decomposed");
 
     (&q_prime * q_prime.adjoint(), dims)
 }

@@ -7,6 +7,7 @@ pub(crate) mod random;
 pub(crate) mod types;
 
 pub(crate) use nalgebra as na;
+use nalgebra::ComplexField;
 use std::ops::{Add, Mul, Sub};
 use std::process::Command;
 
@@ -69,6 +70,14 @@ pub fn sum_arrays(array1: &[f64], array2: &[f64]) -> Vec<f64> {
         .collect::<Vec<f64>>()
 }
 
+pub fn sum_arrays_in_place(array1: &mut Vec<f64>, array2: &[f64]) {
+    *array1 = array1
+        .iter()
+        .zip(array2)
+        .map(|(x, y)| x + y)
+        .collect::<Vec<f64>>();
+}
+
 #[inline(always)]
 pub fn time_average(array: &[f64], n: u64) -> Vec<f64> {
     array.iter().map(|f| f / n as f64).collect::<Vec<f64>>()
@@ -76,8 +85,8 @@ pub fn time_average(array: &[f64], n: u64) -> Vec<f64> {
 
 #[inline(always)]
 pub fn clean_up_python() {
-    Command::new("rm").arg("Images/*.log").output();
-    Command::new("rm").arg("Images/*.py").output();
+    Command::new("rm").arg("./Images/*.log").output();
+    Command::new("rm").arg("./Images/*.py").output();
 }
 
 pub fn round_with_precision(value: f64, precision: u16) -> f64 {
@@ -115,4 +124,75 @@ pub fn tensor_swap(m: usize, n: usize) -> types::Operator<na::Dyn> {
                 .kronecker(&(ith_basis(j, n) * ith_basis(i, m).transpose()))
         })
         .sum()
+}
+
+pub fn multi_kron(operators: &[types::Operator<na::Dyn>]) -> types::Operator<na::Dyn> {
+    assert!(operators.len() > 0);
+    if operators.len() == 1 {
+        operators[0].to_owned()
+    } else {
+        let mut operator = operators[0].to_owned();
+
+        for i in 1..operators.len() {
+            operator = operator.kronecker(&operators[i]);
+        }
+
+        operator
+    }
+}
+
+pub fn ith_operator<D>(
+    operator: &types::Operator<D>,
+    i: usize,
+    n: usize,
+) -> types::Operator<na::Dyn>
+where
+    D: na::Dim,
+    na::DefaultAllocator: na::allocator::Allocator<D, D>,
+{
+    let d = operator.nrows();
+
+    assert!(i < n);
+    let generic_operator = operator
+        .generic_view((0, 0), (na::Dyn(d), na::Dyn(d)))
+        .clone_owned();
+
+    if n == 1 {
+        generic_operator
+    } else {
+        let mut list = Vec::new();
+        let identity = types::Operator::<na::Dyn>::identity(d, d);
+        for _ in 0..i {
+            list.push(identity.clone());
+        }
+        list.push(generic_operator);
+
+        for _ in i..n - 1 {
+            list.push(identity.clone());
+        }
+
+        multi_kron(&list)
+    }
+}
+
+pub fn to_2darray(operator: &types::Operator<na::Dyn>) -> Vec<Vec<f64>> {
+    let shape = operator.shape();
+
+    let mut vector = Vec::new();
+
+    for i in 0..shape.0 {
+        let mut tempvector = Vec::new();
+        for j in 0..shape.1 {
+            tempvector.push(operator[(i, j)].norm());
+        }
+        vector.push(tempvector);
+    }
+
+    vector
+}
+
+pub fn plot_matrix(plot: &mut plotpy::Plot, operator: &types::Operator<na::Dyn>) {
+    let mut img = plotpy::Image::new();
+    img.draw(&to_2darray(&operator));
+    plot.add(&img);
 }

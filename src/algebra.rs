@@ -260,3 +260,10 @@ pub fn gramschmidt(
         new_basis
     }
 }
+
+pub fn change_basis(
+    operator: &types::Operator<na::Dyn>,
+    u: &types::Operator<na::Dyn>,
+) -> types::Operator<na::Dyn> {
+    u.adjoint() * operator * u
+}
