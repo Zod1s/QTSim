@@ -1,6 +1,5 @@
 use crate::solver::{StochasticSystem, System};
 use crate::utils::*;
-use crate::wiener;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -9,7 +8,7 @@ pub struct SSE {
     h: types::Operator<na::Dyn>,
     l: types::Operator<na::Dyn>,
     rng: StdRng,
-    wiener: wiener::Wiener,
+    wiener: random::Wiener,
     eta: f64,
 }
 
@@ -24,7 +23,7 @@ impl SSE {
             h,
             l,
             rng: StdRng::seed_from_u64(seed.unwrap_or(0)),
-            wiener: wiener::Wiener::new(),
+            wiener: random::Wiener::new(),
             eta,
         }
     }
@@ -47,6 +46,6 @@ impl StochasticSystem<types::State<na::Dyn>> for SSE {
     }
 
     fn measurement(&self, rho: &types::State<na::Dyn>, dt: f64, dw: f64) -> f64 {
-        quantum::output(dt, rho, &self.l, dw, self.eta)
+        quantum::diffusive_output(dt, rho, &self.l, dw, self.eta)
     }
 }

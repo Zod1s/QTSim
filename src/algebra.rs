@@ -5,6 +5,7 @@ use crate::utils::*;
 use nalgebra as na;
 
 pub fn vectorise(operator: &types::Operator<na::Dyn>) -> types::Vector<na::Dyn> {
+    assert!(operator.nrows() == operator.ncols());
     let d = operator.nrows();
     let d2 = d.pow(2);
 
@@ -13,30 +14,20 @@ pub fn vectorise(operator: &types::Operator<na::Dyn>) -> types::Vector<na::Dyn> 
 
 pub fn mult_vectorise(operators: &[types::Operator<na::Dyn>]) -> Vec<types::Vector<na::Dyn>> {
     assert!(operators.len() > 0);
-    let mut vec = Vec::new();
-
-    for operator in operators {
-        vec.push(vectorise(&operator));
-    }
-
-    vec
+    operators.iter().map(|o| vectorise(o)).collect()
 }
 
 pub fn unvectorise(vector: &types::Vector<na::Dyn>) -> types::Operator<na::Dyn> {
     let d = vector.nrows();
     let sqrtd = (d as f64).sqrt() as usize;
+    assert!(sqrtd.pow(2) == d);
 
     types::Operator::<na::Dyn>::from_fn(sqrtd, sqrtd, |i, j| vector[i + j * sqrtd])
 }
 
 pub fn mult_unvectorise(vectors: &[types::Vector<na::Dyn>]) -> Vec<types::Operator<na::Dyn>> {
     assert!(vectors.len() > 0);
-    let mut vec = Vec::new();
-    for vector in vectors {
-        vec.push(unvectorise(vector));
-    }
-
-    vec
+    vectors.iter().map(|v| unvectorise(v)).collect()
 }
 
 pub fn nullspace(matrix: &types::Operator<na::Dyn>) -> Vec<types::Vector<na::Dyn>> {
@@ -98,7 +89,7 @@ pub fn is_in_operator_space(
     let mut u = vec.clone_owned();
 
     for b in base {
-        u -= matrix_projection(&u, b);
+        u -= matrix_projection(b, &u);
     }
     return u.norm() < tol;
 }
@@ -113,7 +104,7 @@ pub fn orthonormal_base(operators: &[types::Vector<na::Dyn>]) -> Vec<types::Vect
     let rank = svd.rank(rcond);
     let mut basis = Vec::new();
 
-    for column in svd.u.unwrap().column_iter() {
+    for column in svd.u.unwrap().columns(0, rank).column_iter() {
         basis.push(column.clone_owned())
     }
 
@@ -156,13 +147,15 @@ pub fn star_algebra(
                 new_elements.push(mat_2 * mat_1);
             }
         }
+
         new_elements.append(&mut new_elements.iter().map(|op| op.adjoint()).collect());
+
         let mut tempbase = staralgebra.clone();
         tempbase.append(&mut new_elements);
         if find_base_dimension(&staralgebra) == find_base_dimension(&tempbase) {
             break;
         } else {
-            staralgebra = tempbase;
+            staralgebra = matrix_orthonormal_base(&tempbase);
         }
     }
 
@@ -178,12 +171,12 @@ pub fn center(algebra: &[types::Operator<na::Dyn>], tol: f64) -> Vec<types::Oper
     let n = algebra[0].nrows();
     let n2 = n.pow(2);
 
-    let mut c = na::OMatrix::<na::Complex<f64>, na::Dyn, na::Dyn>::zeros(n2 * d, d);
+    let mut c = types::Operator::<na::Dyn>::zeros(n2 * d, d);
 
     for (i, mat_i) in algebra.iter().enumerate() {
-        let mut phi_i = na::OMatrix::<na::Complex<f64>, na::Dyn, na::Dyn>::zeros(n2, d);
+        let mut phi_i = types::Operator::<na::Dyn>::zeros(n2, d);
         for (j, mat_j) in algebra.iter().enumerate() {
-            let c_ij = (mat_i * mat_j - mat_j * mat_i).reshape_generic(na::Dyn(n2), na::Dyn(1));
+            let c_ij = commutator(mat_i, mat_j).reshape_generic(na::Dyn(n2), na::Dyn(1));
             let mut col = phi_i.column_mut(j);
             types::Vector::<na::Dyn>::zeros(n2).add_to(&c_ij, &mut col);
         }
@@ -206,7 +199,7 @@ pub fn center(algebra: &[types::Operator<na::Dyn>], tol: f64) -> Vec<types::Oper
         let mut temp = types::Operator::<na::Dyn>::zeros(n, n);
 
         for j in 0..d {
-            temp += algebra[i].clone() * kernel[j][i];
+            temp += &algebra[i] * kernel[j][i];
         }
         z.push(temp);
     }
@@ -245,7 +238,7 @@ pub fn gramschmidt(
             let mut u = v.clone();
 
             for b in &new_basis {
-                u = &u - matrix_projection(&b, &u);
+                u -= matrix_projection(&b, &u);
             }
 
             if u.norm() > 1e-12 {

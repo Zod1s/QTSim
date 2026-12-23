@@ -1,5 +1,4 @@
 use crate::utils::*;
-use crate::wiener::Wiener;
 use itertools::Itertools;
 use nalgebra as na;
 use rand::rngs::ThreadRng;

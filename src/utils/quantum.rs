@@ -17,7 +17,7 @@ pub fn measurement_term(
     l * rho * l.adjoint() - utils::anticommutator(&(l.adjoint() * l), rho).scale(0.5)
 }
 
-pub fn noise_term(
+pub fn diffusive_noise_term(
     l: &types::Operator<na::Dyn>,
     rho: &types::State<na::Dyn>,
 ) -> types::Operator<na::Dyn> {
@@ -76,7 +76,34 @@ pub fn rouchonstep(
     num.scale(1. / num.trace().re) - rho
 }
 
-pub fn output(
+pub fn counting_step(
+    dt: f64,
+    rho: &types::State<na::Dyn>,
+    h: &types::Operator<na::Dyn>,
+    c: &types::Operator<na::Dyn>,
+    dn: f64,
+    eta: f64,
+) -> types::State<na::Dyn> {
+    let shape = h.nrows();
+    let id = types::Operator::<na::Dyn>::identity(shape, shape);
+    let m = id - (h * na::Complex::I + c.adjoint() * c.scale(0.5)).scale(dt);
+
+    let num = &m * rho * m.adjoint() + c * rho * c.adjoint().scale(dt);
+    let num = num.scale(1. / num.trace().re);
+
+    let output = counting_output(dt, rho, c, dn, eta);
+
+    let num = if output == 1. {
+        c * num * c.adjoint()
+    } else {
+        num
+    };
+
+    num.scale(1. / num.trace().re) - rho
+}
+
+#[inline(always)]
+pub fn diffusive_output(
     dt: f64,
     rho: &types::State<na::Dyn>,
     l: &types::Operator<na::Dyn>,
@@ -84,6 +111,21 @@ pub fn output(
     eta: f64,
 ) -> f64 {
     eta.sqrt() * ((l + l.adjoint()) * rho).trace().re * dt + dw
+}
+
+#[inline(always)]
+pub fn counting_output(
+    dt: f64,
+    rho: &types::State<na::Dyn>,
+    c: &types::Operator<na::Dyn>,
+    dn: f64,
+    eta: f64,
+) -> f64 {
+    if (c * rho * c.adjoint()).trace().re * dt > dn {
+        1.
+    } else {
+        0.
+    }
 }
 
 pub fn veclindblad(

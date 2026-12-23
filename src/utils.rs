@@ -116,12 +116,15 @@ pub fn ith_basis(i: usize, len: usize) -> types::Vector<na::Dyn> {
     })
 }
 
-pub fn tensor_swap(m: usize, n: usize) -> types::Operator<na::Dyn> {
-    (0..m)
-        .zip((0..n))
-        .map(|(i, j)| {
-            (ith_basis(i, m) * ith_basis(j, n).transpose())
-                .kronecker(&(ith_basis(j, n) * ith_basis(i, m).transpose()))
+pub fn tensor_swap(r: usize, m: usize) -> types::Operator<na::Dyn> {
+    (0..r)
+        .map(|i| {
+            (0..m)
+                .map(|j| {
+                    (ith_basis(i, r) * ith_basis(j, m).transpose())
+                        .kronecker(&(ith_basis(j, m) * ith_basis(i, r).transpose()))
+                })
+                .sum::<types::Operator<na::Dyn>>()
         })
         .sum()
 }
