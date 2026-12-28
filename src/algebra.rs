@@ -254,6 +254,7 @@ pub fn gramschmidt(
     }
 }
 
+/// Computes u.adjoint() * operator * u
 pub fn change_basis(
     operator: &types::Operator<na::Dyn>,
     u: &types::Operator<na::Dyn>,

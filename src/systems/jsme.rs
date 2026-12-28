@@ -4,7 +4,7 @@ use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 #[derive(Debug)]
-pub struct JSE {
+pub struct JSME {
     h: types::Operator<na::Dyn>,
     l: types::Operator<na::Dyn>,
     rng: StdRng,
@@ -12,7 +12,7 @@ pub struct JSE {
     eta: f64,
 }
 
-impl JSE {
+impl JSME {
     pub fn new(
         h: types::Operator<na::Dyn>,
         l: types::Operator<na::Dyn>,
@@ -29,7 +29,7 @@ impl JSE {
     }
 }
 
-impl StochasticSystem<types::State<na::Dyn>> for JSE {
+impl StochasticSystem<types::State<na::Dyn>> for JSME {
     fn system(
         &mut self,
         _: f64,

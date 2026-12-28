@@ -106,6 +106,7 @@ pub fn round_with_precision(value: f64, precision: u16) -> f64 {
     (value * offset).round() / offset
 }
 
+/// Returns e_i \in \C^\len
 pub fn ith_basis(i: usize, len: usize) -> types::Vector<na::Dyn> {
     types::Vector::<na::Dyn>::from_fn(len, |j, _| {
         if j == i {

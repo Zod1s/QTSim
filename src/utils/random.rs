@@ -74,7 +74,9 @@ pub fn sample_space(
     seed: Option<u64>,
 ) -> types::Operator<na::Dyn> {
     assert!(basis.len() > 0);
+
     let mut rng = unpack_seed(seed);
+
     let coeffs = (0..basis.len())
         .map(|_| rng.random_range(0.0..1.0))
         .collect::<Vec<f64>>();
