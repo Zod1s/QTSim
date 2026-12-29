@@ -18,10 +18,10 @@ use std::str::FromStr;
 
 const NUMTHREADS: usize = 8;
 fn main() {
-    // rayon::ThreadPoolBuilder::new()
-    //     .num_threads(NUMTHREADS.min(num_cpus::get()).max(1))
-    //     .build_global()
-    //     .expect("Could not create threadpool");
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(NUMTHREADS.min(num_cpus::get()).max(1))
+        .build_global()
+        .expect("Could not create threadpool");
 
     let n = 3;
     let dim = 2_usize.pow(n as u32);
@@ -163,12 +163,7 @@ fn main() {
 
             let observations = projectors
                 .iter()
-                .map(|p| {
-                    rho_out
-                        .iter()
-                        .map(|rho| round_with_precision((p * rho).trace().re, 10))
-                        .collect::<Vec<f64>>()
-                })
+                .map(|p| quantum::compute_probabilities(rho_out, p, 10))
                 .collect::<Vec<Vec<f64>>>();
 
             for j in 0..observations.len() {
@@ -204,10 +199,10 @@ fn main() {
     curve.draw(&t_out, &vc);
     plot.add(&curve);
 
-    // let rate = 0.5 * 2.25_f64.powi(2);
-    let rate = 0.125 * 2.0_f64.powi(2);
+    // let jrate = 0.5 * 2.25_f64.powi(2);
+    let drate = 0.125 * 2.0_f64.powi(2);
     let mut expcurve = plotpy::Curve::new();
-    let exp = t_out.iter().map(|t| (-rate * t).exp() * vc[0]).collect();
+    let exp = t_out.iter().map(|t| (-drate * t).exp() * vc[0]).collect();
     expcurve.draw(&t_out, &exp);
     plot.add(&expcurve);
 

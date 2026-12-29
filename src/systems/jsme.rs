@@ -5,20 +5,32 @@ use rand::SeedableRng;
 
 #[derive(Debug)]
 pub struct JSME {
-    h: types::Operator<na::Dyn>,
-    l: types::Operator<na::Dyn>,
+    h: types::OperatorD,
+    l: types::OperatorD,
     rng: StdRng,
     uniform: random::Uniform,
     eta: f64,
 }
 
 impl JSME {
-    pub fn new(
-        h: types::Operator<na::Dyn>,
-        l: types::Operator<na::Dyn>,
-        eta: f64,
-        seed: Option<u64>,
-    ) -> Self {
+    pub fn new(h: types::OperatorD, l: types::OperatorD, eta: f64, seed: Option<u64>) -> Self {
+        if let Err(e) = checks::check_dimensions(&h) {
+            eprintln!("{e}");
+            panic!("");
+        }
+
+        if let Err(e) = checks::check_dimensions(&l) {
+            eprintln!("{e}");
+            panic!("");
+        }
+
+        if let Err(e) = checks::check_hermiticity(&h) {
+            eprintln!("{e}");
+            panic!("");
+        }
+
+        assert!(eta >= 0. && eta <= 1.);
+
         Self {
             h,
             l,
@@ -29,13 +41,13 @@ impl JSME {
     }
 }
 
-impl StochasticSystem<types::State<na::Dyn>> for JSME {
+impl StochasticSystem<types::StateD> for JSME {
     fn system(
         &mut self,
         _: f64,
         dt: f64,
-        rho: &types::State<na::Dyn>,
-        drho: &mut types::State<na::Dyn>,
+        rho: &types::StateD,
+        drho: &mut types::StateD,
         dn: &Vec<f64>,
     ) {
         *drho = quantum::counting_step(dt, &rho, &self.h, &self.l, dn[0], self.eta);

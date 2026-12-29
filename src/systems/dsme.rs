@@ -1,3 +1,4 @@
+use crate::checks;
 use crate::solver::{StochasticSystem, System};
 use crate::utils::*;
 use rand::rngs::StdRng;
@@ -5,20 +6,32 @@ use rand::SeedableRng;
 
 #[derive(Debug)]
 pub struct DSME {
-    h: types::Operator<na::Dyn>,
-    l: types::Operator<na::Dyn>,
+    h: types::OperatorD,
+    l: types::OperatorD,
     rng: StdRng,
     wiener: random::Wiener,
     eta: f64,
 }
 
 impl DSME {
-    pub fn new(
-        h: types::Operator<na::Dyn>,
-        l: types::Operator<na::Dyn>,
-        eta: f64,
-        seed: Option<u64>,
-    ) -> Self {
+    pub fn new(h: types::OperatorD, l: types::OperatorD, eta: f64, seed: Option<u64>) -> Self {
+        if let Err(e) = checks::check_dimensions(&h) {
+            eprintln!("{e}");
+            panic!("");
+        }
+
+        if let Err(e) = checks::check_dimensions(&l) {
+            eprintln!("{e}");
+            panic!("");
+        }
+
+        if let Err(e) = checks::check_hermiticity(&h) {
+            eprintln!("{e}");
+            panic!("");
+        }
+
+        assert!(eta >= 0. && eta <= 1.);
+
         Self {
             h,
             l,
@@ -29,13 +42,13 @@ impl DSME {
     }
 }
 
-impl StochasticSystem<types::State<na::Dyn>> for DSME {
+impl StochasticSystem<types::StateD> for DSME {
     fn system(
         &mut self,
         _: f64,
         dt: f64,
-        rho: &types::State<na::Dyn>,
-        drho: &mut types::State<na::Dyn>,
+        rho: &types::StateD,
+        drho: &mut types::StateD,
         dw: &Vec<f64>,
     ) {
         *drho = quantum::rouchonstep(dt, &rho, &self.h, &self.l, dw[0], self.eta);
