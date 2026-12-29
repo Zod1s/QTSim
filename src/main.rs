@@ -9,14 +9,13 @@ mod systems;
 mod utils;
 
 // TODO Consider using na::linalg for the decompositions, should be much faster
-use crate::algebra::{change_basis, commutant, vector_projection, wedderburn};
 use crate::utils::*;
 use num_cpus;
 use rand_distr::num_traits::ToPrimitive;
 use rayon::prelude::*;
 use std::str::FromStr;
 
-const NUMTHREADS: usize = 8;
+const NUMTHREADS: usize = 10;
 fn main() {
     rayon::ThreadPoolBuilder::new()
         .num_threads(NUMTHREADS.min(num_cpus::get()).max(1))
@@ -33,15 +32,18 @@ fn main() {
     let epsilon = 0.25;
     let g = [1. + epsilon, 1., 1. - epsilon];
 
+    let scale_factor = 0.125;
+    let simulator = systems::dsme::DSME::new;
+
     let sigma_xs = (0..n)
         .map(|i| ith_operator(&consts::PAULI_X, i, n))
-        .collect::<Vec<types::Operator<na::Dyn>>>();
+        .collect::<Vec<types::OperatorD>>();
     let sigma_ys = (0..n)
         .map(|i| ith_operator(&consts::PAULI_Y, i, n))
-        .collect::<Vec<types::Operator<na::Dyn>>>();
+        .collect::<Vec<types::OperatorD>>();
     let sigma_zs = (0..n)
         .map(|i| ith_operator(&consts::PAULI_Z, i, n))
-        .collect::<Vec<types::Operator<na::Dyn>>>();
+        .collect::<Vec<types::OperatorD>>();
 
     let ham = (0..n - 1)
         .map(|i| {
@@ -51,24 +53,25 @@ fn main() {
         .sum::<types::Operator<na::Dyn>>()
         + (0..n)
             .map(|i| sigma_zs[i].scale(h[i]))
-            .sum::<types::Operator<na::Dyn>>();
+            .sum::<types::OperatorD>();
 
     let l = (0..n)
         .map(|i| sigma_zs[i].scale(g[i]))
-        .sum::<types::Operator<na::Dyn>>()
+        .sum::<types::OperatorD>()
         .scale(gamma.sqrt());
 
-    // let s = 3.;
-    //
-    // let ham = ham - (&l - l.adjoint()).scale(s / 2.) * na::Complex::I;
-    // let l = l + types::Operator::<na::Dyn>::identity(dim, dim).scale(s);
+    let s = 3.;
+    let scale_factor = 0.5;
+    let simulator = systems::jsme::JSME::new;
+    let ham = ham - (&l - l.adjoint()).scale(s / 2.) * na::Complex::I;
+    let l = l + types::OperatorD::identity(dim, dim).scale(s);
 
     let algebrabase = vec![ham.clone(), l.clone(), l.adjoint()];
-    let algebrabase2 = vec![ham.clone(), l.adjoint() + &l];
-    // let algebrabase2 = vec![ham.clone(), &l * l.adjoint()];
+    // let algebrabase2 = vec![ham.clone(), l.adjoint() + &l];
+    let algebrabase2 = vec![ham.clone(), &l * l.adjoint()];
 
-    let commutant = commutant::commutant(&algebrabase);
-    let wedderburn = wedderburn::decomposition(&commutant);
+    let commutant = algebra::commutant::commutant(&algebrabase);
+    let wedderburn = algebra::wedderburn::decomposition(&commutant);
 
     let u = wedderburn.0;
     let dimensions = wedderburn.1;
@@ -76,7 +79,7 @@ fn main() {
 
     let algebrabasechange = algebrabase2
         .iter()
-        .map(|a| change_basis(a, &u))
+        .map(|a| algebra::change_basis(a, &u))
         .collect::<Vec<types::Operator<na::Dyn>>>();
 
     let mut omegasdj = Vec::new();
@@ -91,7 +94,34 @@ fn main() {
         offset += dimensions[j][1];
     }
 
+    let mut gapmatrix = types::ROperatorD::zeros(dimensions.len(), dimensions.len());
+
+    for i in 0..dimensions.len() {
+        for j in 0..dimensions.len() {
+            if i != j {
+                let diff1 = omegasdj[i].0 - omegasdj[j].1;
+                let diff2 = omegasdj[i].1 - omegasdj[j].0;
+
+                if diff1 * diff2 > 0. {
+                    if diff1 > 0. {
+                        gapmatrix[(i, j)] = diff1;
+                    } else {
+                        gapmatrix[(i, j)] = diff2.abs();
+                    }
+                } else if diff1 * diff2 <= 0. {
+                    gapmatrix[(i, j)] = 0.;
+                }
+            }
+        }
+    }
+
     println!("{:?}", omegasdj);
+    println!("{gapmatrix:.4}");
+
+    let gap = (&gapmatrix
+        + types::ROperatorD::identity(dimensions.len(), dimensions.len()).scale(gapmatrix.max()))
+    .min();
+    println!("{gap:.4}");
 
     // let mut plot = plotpy::Plot::new();
     // let colors = vec!["red", "sienna", "forestgreen", "teal", "blue"];
@@ -130,7 +160,7 @@ fn main() {
             .map(|i| utils::ith_basis(last_dimension + i, dim))
             .sum::<types::Vector<na::Dyn>>();
 
-        projectors.push(types::Operator::<na::Dyn>::from_diagonal(&diagonal));
+        projectors.push(types::OperatorD::from_diagonal(&diagonal));
 
         last_dimension += dimension[1];
     }
@@ -146,7 +176,7 @@ fn main() {
     let vc = (0..num_tries)
         .into_par_iter()
         .fold_with(vec![0.; t_out.len()], |mut v: Vec<f64>, i| {
-            let mut system = systems::dsme::DSME::new(
+            let mut system = simulator(
                 algebra::change_basis(&ham, &u),
                 algebra::change_basis(&l, &u),
                 1.,
@@ -193,18 +223,56 @@ fn main() {
     let mut plot = plotpy::Plot::new();
     plot.extra("plt.rcParams.update({\"text.usetex\": True, \"font.family\": \"Helvetica\", \"font.size\": 14})\n")
         .extra("plt.rcParams['figure.constrained_layout.use'] = True\n")
-        .set_figure_size_inches(7., 4.); // .set_log_y(true);
+        .set_figure_size_inches(7., 4.); //.set_log_y(true);
 
     let mut curve = plotpy::Curve::new();
-    curve.draw(&t_out, &vc);
+    curve.set_label(r"$\mathcal{V}(\rho_t)$").draw(&t_out, &vc);
     plot.add(&curve);
 
-    // let jrate = 0.5 * 2.25_f64.powi(2);
-    let drate = 0.125 * 2.0_f64.powi(2);
+    let rate = scale_factor * gap.powi(2);
     let mut expcurve = plotpy::Curve::new();
-    let exp = t_out.iter().map(|t| (-drate * t).exp() * vc[0]).collect();
-    expcurve.draw(&t_out, &exp);
+    let exp = t_out.iter().map(|t| (-rate * t).exp() * vc[0]).collect();
+    expcurve
+        .set_label(&format!("Exponential decay, with rate $r = {:.2}$", rate))
+        .set_line_style("--")
+        .draw(&t_out, &exp);
     plot.add(&expcurve);
 
-    plot.show("./Images/temp.png");
+    plot.set_save_tight(true).set_label_x("$t$").legend();
+    plot.show("./Images/jsme3.svg");
+
+    let mut system = simulator(
+        algebra::change_basis(&ham, &u),
+        algebra::change_basis(&l, &u),
+        1.,
+        Some(num_tries),
+    );
+
+    let mut temp_vc = vec![0.; t_out.len()];
+
+    let mut solver = solver::StochasticSolver::new(&mut system, 0.0, x0.clone(), final_time, dt);
+    solver.integrate();
+
+    let rho_out = solver.state_out();
+
+    let observations = projectors
+        .iter()
+        .map(|p| quantum::compute_probabilities(rho_out, p, 10))
+        .collect::<Vec<Vec<f64>>>();
+
+    let mut plot = plotpy::Plot::new();
+    plot.extra("plt.rcParams.update({\"text.usetex\": True, \"font.family\": \"Helvetica\", \"font.size\": 14})\n")
+        .extra("plt.rcParams['figure.constrained_layout.use'] = True\n")
+        .set_figure_size_inches(7., 4.); //.set_log_y(true);
+                                         //
+    for (i, observation) in observations.iter().enumerate() {
+        let mut curve = plotpy::Curve::new();
+        curve
+            .set_label(&format!("Sector ${i}$"))
+            .draw(&t_out, observation);
+        plot.add(&curve);
+    }
+
+    plot.set_save_tight(true).set_label_x("$t$").legend();
+    plot.show("./Images/jsme3trajectory.svg");
 }

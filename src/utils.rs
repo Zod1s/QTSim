@@ -85,8 +85,8 @@ pub fn time_average(array: &[f64], n: u64) -> Vec<f64> {
 
 #[inline(always)]
 pub fn clean_up_python() {
-    Command::new("rm").arg("./Images/*.log").output();
-    Command::new("rm").arg("./Images/*.py").output();
+    eprintln!("{:?}", Command::new("rm").arg("./Images/*.log").output());
+    eprintln!("{:?}", Command::new("rm").arg("./Images/*.py").output());
 }
 
 pub fn round_with_precision(value: f64, precision: u16) -> f64 {
@@ -179,7 +179,23 @@ where
     }
 }
 
-pub fn to_2darray(operator: &types::Operator<na::Dyn>) -> Vec<Vec<f64>> {
+pub fn to_2darray(operator: &types::ROperatorD) -> Vec<Vec<f64>> {
+    let shape = operator.shape();
+
+    let mut vector = Vec::new();
+
+    for i in 0..shape.0 {
+        let mut tempvector = Vec::new();
+        for j in 0..shape.1 {
+            tempvector.push(operator[(i, j)]);
+        }
+        vector.push(tempvector);
+    }
+
+    vector
+}
+
+pub fn to_2darray_complex(operator: &types::OperatorD) -> Vec<Vec<f64>> {
     let shape = operator.shape();
 
     let mut vector = Vec::new();
@@ -195,7 +211,13 @@ pub fn to_2darray(operator: &types::Operator<na::Dyn>) -> Vec<Vec<f64>> {
     vector
 }
 
-pub fn plot_matrix(plot: &mut plotpy::Plot, operator: &types::Operator<na::Dyn>) {
+pub fn plot_matrix(plot: &mut plotpy::Plot, operator: &types::OperatorD) {
+    let mut img = plotpy::Image::new();
+    img.draw(&to_2darray_complex(&operator));
+    plot.add(&img);
+}
+
+pub fn plot_real_matrix(plot: &mut plotpy::Plot, operator: &types::ROperatorD) {
     let mut img = plotpy::Image::new();
     img.draw(&to_2darray(&operator));
     plot.add(&img);
