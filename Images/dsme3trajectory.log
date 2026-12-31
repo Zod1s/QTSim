@@ -1,0 +1,4 @@
+
+(process:172132): Gtk-WARNING **: 13:03:58.179: Theme parser error: gtk.css:1:1-31: Failed to import: Error opening file /home/lore/.config/gtk-4.0/libadwaita.css: No such file or directory
+
+(process:172132): Gtk-WARNING **: 13:03:58.179: Theme parser error: gtk.css:2:1-38: Failed to import: Error opening file /home/lore/.config/gtk-4.0/libadwaita-tweaks.css: No such file or directory
